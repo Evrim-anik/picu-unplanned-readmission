@@ -38,4 +38,4 @@ access to PICANet data is available at https://www.picanet.org.uk/data-requests/
 
 ## Licence
 
-Code is released under the MIT licence.
+Code is released under the GPL-3.0 license.
