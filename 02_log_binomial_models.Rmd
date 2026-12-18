@@ -1,0 +1,831 @@
+---
+title: "Logbinomial regression with imputed data for readmission to PICU"
+author: "EA"
+date: "2025-10-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## libraries to use
+
+```{r}
+library("mice")
+library("finalfit")
+library("logbin")
+library("miceafter")
+library("lme4")
+library("dplyr")
+library("miceadds")
+library("openxlsx")
+library("mitools")
+```
+#check colinieraity
+```{r}
+num_df <- df_V[sapply(df_V2, is.numeric)]
+
+cor(num_df, use = "complete.obs")
+ElectiveAd21
+df_V3 <- df_V2[, !names(df_V2) %in% c("OwnerOrg", "AgeMonths", "TownsendScorenew", "LosCat", "ElectiveAd2", "PIM3r2021Group")]
+
+model <- lm(iemerg_48 ~., data=df_V3, na.action = na.omit)
+alias(model)
+
+car::vif(model)
+
+# VIF = 1 no coliniearity and 1-5 mild/acceptable
+```
+```{r}
+model <- lm(iemerg_7d ~., data=df_V3, na.action = na.omit)
+alias(model)
+
+car::vif(model)
+```
+
+
+##From here the codes working
+#Looking at the effect of age on emergency readmission within 48 hours of discharge while nesting patients in PICU
+```{r #Age Category}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ AgeCategory +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+### To extract pooled Risk Ratio and Confidence Intervals from the models
+
+```{r}
+coefs <- lapply(models, function(model) {
+  fixef(model)
+})
+
+ses <- lapply(models, function(model) {
+  sqrt(diag(vcov(model)))
+})
+
+#convert to dataframes
+coefs_df <- do.call(rbind, coefs)
+ses_df <- do.call(rbind, ses)
+
+#calculate pooled estimates
+
+pooled_coefs <- apply(coefs_df, 2, function(x) {
+  mean(x, na.rm = TRUE)
+})
+
+pooled_ses <- apply(ses_df, 2, function(x) {
+  sqrt(mean(x^2, na.rm = TRUE))
+})
+
+#calculate risk ratios and confidence intervals
+
+risk_ratios <- exp(pooled_coefs)
+ci_lower <- exp(pooled_coefs - 1.96 * pooled_ses)
+ci_upper <- exp(pooled_coefs + 1.96 * pooled_ses)
+
+
+res_age <- data.frame(
+  Variable = names(risk_ratios),
+  Estimate = pooled_coefs,
+  StdError = pooled_ses,
+  RiskRatio = risk_ratios,
+  CI_Lower = ci_lower,
+  CI_Upper = ci_upper
+)
+
+
+
+write.xlsx(res_age, file = "../EA/Outputs/Age48h.xlsx", sheetName = "Age48h")
+
+```
+
+## Age with 7days
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ AgeCategory +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_7 <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+
+```{r #Age Category}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ AgeCategory2 +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+### To extract pooled Risk Ratio and Confidince Intervals from the models
+
+
+## Age with 7days
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ AgeCategory2 +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_7 <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+```{r}
+remove(models, models_7,  res_age, res_age_7d)
+```
+
+#Model with Sex
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ Sex +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_sex <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ Sex +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_sex_7 <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+###Models for Ethnicity
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ ethnic +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_eth <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ ethnic +  (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_eth_7 <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+##Deprivation
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ TownsendQuintnew2 + ethnic + (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_dep <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ TownsendQuintnew2 + ethnic + (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_dep_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+##Number of comorbidities excluding GestNew and I have changed AgeMonths to AGeCategory as there was convergence issue
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ num_comorb + AgeCategory2 + ethnic + Sex + TownsendScorenew + (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_comb <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ factor(num_comorb) + AgeCategory2 + ethnic + Sex + TownsendScorenew + (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_comb_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+
+##Gestational Age -need to filter data to look at the kids younger than two years, so need to impute the data for that group and not included in here
+
+## diagnosis group
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ factor(newdiag) + factor(num_comorb) + ethnic + Sex + TownsendScorenew + (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_diag <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ factor(newdiag) + factor(num_comorb) + ethnic + Sex + TownsendScorenew + (1| PICUnit), data = data, family = binomial(link = "log"))
+}
+
+models_diag_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+# PIM score 
+### I have excluded both primary diagnosis and assisted ventilation on admission from PIM3 models as these are used to calculate PIM3 and I used AgeCategory instead of AgeMonths used Townsendquint instead of score
+
+# factor(AdmSource) - there is really small number of observations for home, clinic and unknown, which keeps causing issue so I removed AdmSource 
+#check linearity of PIM3
+
+# it looks like there is not a linear relationship between PIM score and iemerg_48, so I included PIM as categorical variable
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ factor(PIM3r2021Group) + AgeCategory + factor(num_comorb) + ethnic +  Sex + TownsendQuintnew2 + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e4) # set maximum number of iterations (default ~1e5)
+          )
+  )
+}
+
+models_pim <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ PIM3r2021Group + AgeCategory + factor(num_comorb) + ethnic +  Sex + TownsendQuintnew2 + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e4) 
+          )
+  )
+}
+
+models_pim_7 <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#Index Admission (ElectiveAdm) - excluded Admsource and Gestnew, and used PIM32021Group, AgeCategory and TownsendQuint instead of continous variables
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ ElectiveAd0 + AgeCategory +  AssistedVentilationOnAdmission + factor(num_comorb) + factor(dayofadm) + ethnic + factor(MonthOfAdmission) +  operationYN + PIM3r2021Group + factor(newdiag) + Sex + TownsendQuintnew2 + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 2e5) 
+          )
+  )
+}
+
+models_elec <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ ElectiveAd0 + AgeCategory +  AssistedVentilationOnAdmission + factor(num_comorb) + factor(dayofadm) + ethnic + factor(MonthOfAdmission) +  operationYN + PIM3r2021Group + factor(newdiag) + Sex + TownsendQuintnew2 + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 2e5) 
+          )
+  )
+}
+
+models_elec_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+
+
+#Month of Admission
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ factor(MonthOfAdmission) + AgeCategory +  factor(num_comorb)+ ethnic + factor(newdiag) + Sex + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 2e5) 
+          )
+  )
+}
+
+models_month <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ factor(MonthOfAdmission) + AgeCategory +  factor(num_comorb)+ ethnic + factor(newdiag) + Sex + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 2e5) 
+          )
+  )
+}
+
+models_month_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+
+
+
+#OoH Discharge
+#Because of high levels of missingness in CPR, InvasiveVentDays, + NOX   variable I have excluded it from the analysis
+#AdmSource excluded too
+
+#LengthofStay excluded too as it was not converged
+
+```{r OOh Discharge}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ OutOfHoursDischarge + ElectiveAd0 + HasAvsDays + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb)+ IonotropeInf + factor(dayofadm) + DischargeDest +  ECMO +  ethnic +  PalCare  + MonthOfAdmission + OOHAdm +  PIM3r2021Group +  factor(newdiag) + RRT  + TownsendQuintnew2 + Sex + TRACHE + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 2e5) 
+          )
+  )
+}
+
+models_ooh <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+
+
+#The model ran for more than 36 hours but worked and converged
+```{r OOh Discharge}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ OutOfHoursDischarge + ElectiveAd0+ HasAvsDays + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb)+ IonotropeInf + factor(dayofadm) + DischargeDest +  ECMO +  ethnic +  PalCare  + MonthOfAdmission + OOHAdm +  PIM3r2021Group +  factor(newdiag) + RRT  + TownsendQuintnew2 + Sex + TRACHE + (1| PICUnit), data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 2e5) 
+          )
+  )
+}
+
+models_ooh_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+```
+
+# Palcare Discharge   
+#we do not have CPR + InvasiveVentDays as these were not imputed - can do sensitivity check
+##factor(DischargeDest) was causing issue so taken it out
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ PalCare +  factor(num_comorb) + IonotropeInf   + ECMO  + LoSCat2 + factor(newdiag) + RRT + TRACHE + PIM3r2021Group 
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          )
+  )
+}
+
+models_paldis <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ PalCare +  factor(num_comorb) + IonotropeInf   + ECMO  + LoSCat2 + factor(newdiag) + RRT + TRACHE + PIM3r2021Group 
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          )
+  )
+}
+
+models_paldis_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+#Operation procedure
+#gestation age removed as it was not in imputed dataset because of high level of missing values
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ operationYN +  factor(num_comorb) + ethnic + factor(newdiag) + Sex + TownsendQuintnew2 
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          )
+  )
+}
+
+models_oper <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ operationYN +  factor(num_comorb) + ethnic + factor(newdiag) + Sex + TownsendQuintnew2 
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          )
+  )
+}
+
+models_oper_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#Assisted Ventilation
+#we have not imputed weight, so not included
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ AssistedVentilationOnAdmission + AgeCategory + factor(num_comorb) + ethnic + operationYN + factor(newdiag) + Sex + TownsendQuintnew2 
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_vent <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ AssistedVentilationOnAdmission + AgeCategory + factor(num_comorb) + ethnic + operationYN + factor(newdiag) + Sex + TownsendQuintnew2 
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_vent_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#Advanced ventilation
+#excluded CPR as we do not have CPR in imputed dataset because of high level of missingness
+#excluded OwnerOrh as PICU covers the same info and made simpler model
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ HasAvsDays + ElectiveAd0 + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb) + factor(dayofadm) + operationYN + PIM3r2021Group + factor(newdiag)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_advent <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ HasAvsDays + ElectiveAd0 + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb) + factor(dayofadm) + operationYN + PIM3r2021Group + factor(newdiag)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_advent_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#NOX has not been imputed so cannot run this with imputed data
+
+##RRT
+
+#CPR excluded from RRT model as it was not within imputed dataset
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ RRT + ElectiveAd0 + AgeCategory + factor(num_comorb) + factor(dayofadm) + OOHAdm + PIM3r2021Group + factor(newdiag)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_rrt <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ RRT + ElectiveAd0 + AgeCategory + factor(num_comorb) + factor(dayofadm) + OOHAdm + PIM3r2021Group + factor(newdiag)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_rrt7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+#ECMO
+
+#excluded CPR as we do not have in imputed dataset
+```{r #ECMO}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ ECMO + ElectiveAd0 + AgeCategory + factor(num_comorb) + OOHAdm + PIM3r2021Group + factor(newdiag) + RRT
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_ecmo <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+```{r #ECMO}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ ECMO + ElectiveAd0 + AgeCategory + factor(num_comorb) + OOHAdm + PIM3r2021Group + factor(newdiag) + RRT
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_ecmo_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#Ionotrope infusion
+
+```{r #Inotrope infusion}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ IonotropeInf + ElectiveAd0 + AgeCategory + factor(num_comorb) + operationYN + OOHAdm + PIM3r2021Group + factor(newdiag) + RRT
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_ion <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r #Inotrope infusion}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ IonotropeInf + ElectiveAd0 + AgeCategory + factor(num_comorb) + operationYN + OOHAdm + PIM3r2021Group + factor(newdiag) + RRT
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_ion_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#TRACHE 
+#CPR excluded
+```{r #TRACHE}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ TRACHE + ElectiveAd0 + AssistedVentilationOnAdmission + factor(num_comorb) + PIM3r2021Group + factor(newdiag)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_trache <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r #TRACHE}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ TRACHE + ElectiveAd0 + AssistedVentilationOnAdmission + factor(num_comorb) + PIM3r2021Group + factor(newdiag)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_trache7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#OOHAdm
+#excluded Gest new
+#Admsource -there is really small number of observations for home, clinic and unknown, which keeps causing issue so I removed AdmSource 
+```{r #OOHAdm}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ OOHAdm +  ElectiveAd0 + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb) + factor(dayofadm) + factor(ethnic) + factor(MonthOfAdmission) + operationYN + PIM3r2021Group + factor(newdiag) + factor(TownsendQuintnew2)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_oohadm <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+```{r #OOHAdm}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ OOHAdm +  ElectiveAd0 + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb) + factor(dayofadm) + factor(ethnic) + factor(MonthOfAdmission) + operationYN + PIM3r2021Group + factor(newdiag) + factor(TownsendQuintnew2)
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_oohadm_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+
+#LengthofStay 
+#excluded CPR and InvasiveVentDays
+
+```{r #Length of Stay}
+fit_glmm <- function(data) {
+  glmer(iemerg_48 ~ LoSCat5 +  ElectiveAd0 + HasAvsDays + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb) +  IonotropeInf + factor(dayofadm) + ECMO + factor(ethnic) + factor(MonthOfAdmission) + operationYN + OOHAdm + PIM3r2021Group + factor(newdiag) +  RRT + Sex + AdmSource + factor(TownsendQuintnew2) + TRACHE
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_length <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
+```{r #Length of Stay}
+fit_glmm <- function(data) {
+  glmer(iemerg_7d ~ LoSCat5 +  ElectiveAd0 + HasAvsDays + AgeCategory + AssistedVentilationOnAdmission + factor(num_comorb) +  IonotropeInf + factor(dayofadm) + ECMO + factor(ethnic) + factor(MonthOfAdmission) + operationYN + OOHAdm + PIM3r2021Group + factor(newdiag) +  RRT + Sex + AdmSource + factor(TownsendQuintnew2) + TRACHE
+        + (1| PICUnit), 
+        data = data, family = binomial(link = "log"),
+          control = glmerControl(
+          optimizer = "bobyqa", #robust optimiser
+          optCtrl = list(maxfun = 1e5)
+          )
+  )
+}
+
+models_length_7d <- lapply(1:imp_V2$m, function(i) {
+  fit_glmm(complete(imp_V2, i))
+})
+
+```
+
