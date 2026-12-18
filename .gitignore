@@ -1,0 +1,12 @@
+data/*
+!data/README.md
+!data/synthetic_example.csv
+*.rds
+*.RData
+*.dta
+*.sav
+.Rhistory
+*_cache/
+*_files/
+*.html
+*.docx
