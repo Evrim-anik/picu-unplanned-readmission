@@ -1,12 +1,10 @@
 ---
-title: "Unplanned Readmission_imputation"
-author: "EA"
-date: "2025-10-22"
-output: html_document
+title: "Multiple imputation and log-binomial models"
+output: github_document
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(echo = TRUE,  eval = FALSE)
 ```
 
 ## R Markdown
