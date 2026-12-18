@@ -1,8 +1,6 @@
 ---
 title: "Logbinomial regression with imputed data for readmission to PICU"
-author: "EA"
-date: "2025-10-23"
-output: html_document
+output: github_document
 ---
 
 ```{r setup, include=FALSE}
@@ -44,8 +42,6 @@ alias(model)
 car::vif(model)
 ```
 
-
-##From here the codes working
 #Looking at the effect of age on emergency readmission within 48 hours of discharge while nesting patients in PICU
 ```{r #Age Category}
 fit_glmm <- function(data) {
@@ -56,52 +52,7 @@ models <- lapply(1:imp_V2$m, function(i) {
   fit_glmm(complete(imp_V2, i))
 })
 ```
-### To extract pooled Risk Ratio and Confidence Intervals from the models
 
-```{r}
-coefs <- lapply(models, function(model) {
-  fixef(model)
-})
-
-ses <- lapply(models, function(model) {
-  sqrt(diag(vcov(model)))
-})
-
-#convert to dataframes
-coefs_df <- do.call(rbind, coefs)
-ses_df <- do.call(rbind, ses)
-
-#calculate pooled estimates
-
-pooled_coefs <- apply(coefs_df, 2, function(x) {
-  mean(x, na.rm = TRUE)
-})
-
-pooled_ses <- apply(ses_df, 2, function(x) {
-  sqrt(mean(x^2, na.rm = TRUE))
-})
-
-#calculate risk ratios and confidence intervals
-
-risk_ratios <- exp(pooled_coefs)
-ci_lower <- exp(pooled_coefs - 1.96 * pooled_ses)
-ci_upper <- exp(pooled_coefs + 1.96 * pooled_ses)
-
-
-res_age <- data.frame(
-  Variable = names(risk_ratios),
-  Estimate = pooled_coefs,
-  StdError = pooled_ses,
-  RiskRatio = risk_ratios,
-  CI_Lower = ci_lower,
-  CI_Upper = ci_upper
-)
-
-
-
-write.xlsx(res_age, file = "../EA/Outputs/Age48h.xlsx", sheetName = "Age48h")
-
-```
 
 ## Age with 7days
 ```{r}
